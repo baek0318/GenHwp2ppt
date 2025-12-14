@@ -1,0 +1,20 @@
+# HWP 파일 파싱
+olefile>=0.46
+# pyhwpx는 Windows 전용 (선택적 설치)
+# Windows에서: pip install pyhwpx
+
+# PPT 생성
+python-pptx>=0.6.21
+
+# Gemini API
+google-generativeai>=0.3.0
+
+# 데스크탑 UI
+customtkinter>=5.2.0
+Pillow>=10.0.0
+
+# HTTP 요청
+requests>=2.31.0
+
+# 유틸리티
+python-dotenv>=1.0.0

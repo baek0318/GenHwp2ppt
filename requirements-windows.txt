@@ -1,0 +1,5 @@
+# Windows 전용 추가 패키지
+# 이 파일은 Windows에서만 설치하세요
+# pip install -r requirements-windows.txt
+
+pyhwpx>=0.60
