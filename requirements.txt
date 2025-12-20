@@ -6,8 +6,8 @@ olefile>=0.46
 # PPT 생성
 python-pptx>=0.6.21
 
-# Gemini API
-google-generativeai>=0.3.0
+# Gemini API (google-genai - 새로운 공식 패키지)
+google-genai>=1.0.0
 
 # 데스크탑 UI
 customtkinter>=5.2.0
