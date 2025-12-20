@@ -35,7 +35,7 @@ class SermonStructure:
 class GeminiService:
     """Gemini API 서비스 (google-genai 기반)"""
 
-    DEFAULT_MODEL = "gemini-2.0-flash"
+    DEFAULT_MODEL = "gemma-3-27b-it"
 
     def __init__(self, api_key: str, model_name: str = None):
         self.api_key = api_key
