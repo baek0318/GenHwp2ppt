@@ -18,3 +18,6 @@ requests>=2.31.0
 
 # 유틸리티
 python-dotenv>=1.0.0
+
+# Firebase
+firebase-admin

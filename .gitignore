@@ -47,6 +47,7 @@ Thumbs.db
 
 # 설정 파일
 .sermon_ppt_config
+genhwp2ppt-firebase-adminsdk-fbsvc-336f103981.json
 
 # 테스트
 test_output.pptx
