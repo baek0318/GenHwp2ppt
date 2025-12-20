@@ -7,7 +7,9 @@ echo "설교 PPT 변환기를 시작합니다..."
 cd "$(dirname "$0")"
 
 # 가상환경이 있으면 활성화
-if [ -d "venv" ]; then
+if [ -d ".venv" ]; then
+    source .venv/bin/activate
+elif [ -d "venv" ]; then
     source venv/bin/activate
 fi
 

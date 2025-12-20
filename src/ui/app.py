@@ -5,6 +5,7 @@ CustomTkinter를 사용한 모던 UI
 
 import os
 import sys
+import platform
 import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox
@@ -20,9 +21,26 @@ from src.gemini_service import GeminiService, SermonStructure
 from src.bible_service import BibleService
 from src.ppt_generator import PPTGenerator, PPTTheme
 
+# 전역 테마 설정 (CTk 인스턴스 생성 전에 설정해야 함)
+ctk.set_appearance_mode("light")  # "System", "Light", "Dark"
+ctk.set_default_color_theme("blue")  # "blue", "green", "dark-blue"
+
+# 플랫폼별 폰트 설정
+if platform.system() == "Darwin":  # macOS
+    DEFAULT_FONT_FAMILY = "AppleGothic"
+elif platform.system() == "Windows":
+    DEFAULT_FONT_FAMILY = "맑은 고딕"
+else:  # Linux
+    DEFAULT_FONT_FAMILY = "NanumGothic"
+
+
+def create_font(size: int = 14, weight: str = "normal") -> ctk.CTkFont:
+    """CTkFont 객체 생성 헬퍼 함수"""
+    return ctk.CTkFont(family=DEFAULT_FONT_FAMILY, size=size, weight=weight)
+
 
 class SettingsWindow(ctk.CTkToplevel):
-    """설정 창"""
+    """설정 창 (모달)"""
 
     def __init__(self, parent, api_key: str, on_save: Callable):
         super().__init__(parent)
@@ -31,15 +49,24 @@ class SettingsWindow(ctk.CTkToplevel):
         self.geometry("500x300")
         self.resizable(False, False)
 
+        # 모달 창으로 설정
+        self.transient(parent)
+        self.grab_set()
+
         self.on_save = on_save
+
+        # 폰트 정의
+        self._label_font = create_font(size=14)
+        self._small_font = create_font(size=11)
 
         # API 키 입력
         ctk.CTkLabel(
-            self, text="Gemini API 키:", font=("맑은 고딕", 14)
+            self, text="Gemini API 키:", font=self._label_font
         ).pack(pady=(20, 5), padx=20, anchor="w")
 
         self.api_key_entry = ctk.CTkEntry(
-            self, width=460, height=40, show="*"
+            self, width=460, height=40, show="*",
+            font=create_font(size=12)
         )
         self.api_key_entry.pack(pady=5, padx=20)
         self.api_key_entry.insert(0, api_key)
@@ -49,22 +76,35 @@ class SettingsWindow(ctk.CTkToplevel):
         ctk.CTkCheckBox(
             self, text="API 키 표시",
             variable=self.show_key_var,
-            command=self._toggle_show_key
+            command=self._toggle_show_key,
+            font=create_font(size=12)
         ).pack(pady=5, padx=20, anchor="w")
 
         # 안내 문구
         ctk.CTkLabel(
             self,
             text="* Gemini API 키는 Google AI Studio에서 발급받을 수 있습니다.\n  https://makersuite.google.com/app/apikey",
-            font=("맑은 고딕", 11),
-            text_color="gray"
+            font=self._small_font,
+            text_color=("gray50", "gray70")  # (light_mode, dark_mode)
         ).pack(pady=10, padx=20, anchor="w")
 
         # 저장 버튼
         ctk.CTkButton(
             self, text="저장", width=200, height=40,
+            font=create_font(size=14, weight="bold"),
             command=self._save_settings
         ).pack(pady=20)
+
+        # 창 중앙 정렬
+        self.after(10, self._center_window)
+
+    def _center_window(self):
+        """부모 창 기준 중앙 정렬"""
+        self.update_idletasks()
+        parent = self.master
+        x = parent.winfo_x() + (parent.winfo_width() - self.winfo_width()) // 2
+        y = parent.winfo_y() + (parent.winfo_height() - self.winfo_height()) // 2
+        self.geometry(f"+{x}+{y}")
 
     def _toggle_show_key(self):
         if self.show_key_var.get():
@@ -75,6 +115,7 @@ class SettingsWindow(ctk.CTkToplevel):
     def _save_settings(self):
         api_key = self.api_key_entry.get().strip()
         self.on_save(api_key)
+        self.grab_release()
         self.destroy()
 
 
@@ -89,9 +130,14 @@ class SermonToPPTApp(ctk.CTk):
         self.geometry("900x700")
         self.minsize(800, 600)
 
-        # 테마 설정
-        ctk.set_appearance_mode("dark")
-        ctk.set_default_color_theme("blue")
+        # 폰트 정의 (CTkFont 객체 사용 - 동적 스케일링 지원)
+        self._title_font = create_font(size=28, weight="bold")
+        self._heading_font = create_font(size=14, weight="bold")
+        self._label_font = create_font(size=14)
+        self._body_font = create_font(size=12)
+        self._small_font = create_font(size=11)
+        self._button_font = create_font(size=14)
+        self._button_bold_font = create_font(size=14, weight="bold")
 
         # 상태 변수
         self.hwp_file_path: Optional[str] = None
@@ -99,12 +145,18 @@ class SermonToPPTApp(ctk.CTk):
         self.sermon_structure: Optional[SermonStructure] = None
         self.api_key = self._load_api_key()
 
-        # 서비스 초기화
-        self.bible_service = BibleService()
+        # 서비스 초기화 (Lazy loading for BibleService)
+        self.bible_service: Optional[BibleService] = None
         self.ppt_generator = PPTGenerator()
 
         # UI 구성
         self._setup_ui()
+
+    def _get_bible_service(self) -> BibleService:
+        """BibleService Lazy Loading"""
+        if self.bible_service is None:
+            self.bible_service = BibleService()
+        return self.bible_service
 
     def _load_api_key(self) -> str:
         """API 키 로드"""
@@ -159,14 +211,15 @@ class SermonToPPTApp(ctk.CTk):
         ctk.CTkLabel(
             header_frame,
             text="설교 PPT 변환기",
-            font=("맑은 고딕", 28, "bold")
+            font=self._title_font
         ).pack(side="left")
 
         # 설정 버튼
         ctk.CTkButton(
             header_frame,
-            text="설정",
+            text="⚙ 설정",
             width=80,
+            font=self._body_font,
             command=self._open_settings
         ).pack(side="right")
 
@@ -176,21 +229,22 @@ class SermonToPPTApp(ctk.CTk):
         file_frame.pack(fill="x", pady=10)
 
         ctk.CTkLabel(
-            file_frame, text="HWP 파일:", font=("맑은 고딕", 14)
+            file_frame, text="HWP 파일:", font=self._label_font
         ).pack(side="left", padx=10, pady=15)
 
         self.file_path_label = ctk.CTkLabel(
             file_frame,
             text="파일을 선택해주세요",
-            font=("맑은 고딕", 12),
-            text_color="gray"
+            font=self._body_font,
+            text_color=("gray50", "gray70")  # (light_mode, dark_mode)
         )
         self.file_path_label.pack(side="left", padx=10, expand=True, fill="x")
 
         ctk.CTkButton(
             file_frame,
-            text="파일 선택",
+            text="📂 파일 선택",
             width=120,
+            font=self._body_font,
             command=self._select_file
         ).pack(side="right", padx=10, pady=10)
 
@@ -204,7 +258,7 @@ class SermonToPPTApp(ctk.CTk):
         theme_frame.pack(fill="x", padx=10, pady=10)
 
         ctk.CTkLabel(
-            theme_frame, text="PPT 테마:", font=("맑은 고딕", 14)
+            theme_frame, text="PPT 테마:", font=self._label_font
         ).pack(side="left", padx=(0, 10))
 
         self.theme_var = ctk.StringVar(value="dark")
@@ -216,7 +270,8 @@ class SermonToPPTApp(ctk.CTk):
                 theme_frame,
                 text=name,
                 variable=self.theme_var,
-                value=theme
+                value=theme,
+                font=self._body_font
             ).pack(side="left", padx=10)
 
         # AI 분석 옵션
@@ -228,7 +283,7 @@ class SermonToPPTApp(ctk.CTk):
             ai_frame,
             text="Gemini AI로 설교 구조 분석 (권장)",
             variable=self.use_ai_var,
-            font=("맑은 고딕", 13)
+            font=self._body_font
         ).pack(side="left")
 
         self.fetch_bible_var = ctk.BooleanVar(value=True)
@@ -236,7 +291,7 @@ class SermonToPPTApp(ctk.CTk):
             ai_frame,
             text="성경 구절 자동 조회",
             variable=self.fetch_bible_var,
-            font=("맑은 고딕", 13)
+            font=self._body_font
         ).pack(side="left", padx=(30, 0))
 
     def _setup_preview_section(self):
@@ -247,13 +302,14 @@ class SermonToPPTApp(ctk.CTk):
         ctk.CTkLabel(
             preview_frame,
             text="분석 결과 미리보기",
-            font=("맑은 고딕", 14, "bold")
+            font=self._heading_font
         ).pack(anchor="w", padx=10, pady=(10, 5))
 
         self.preview_text = ctk.CTkTextbox(
             preview_frame,
-            font=("맑은 고딕", 12),
-            wrap="word"
+            font=self._body_font,
+            wrap="word",
+            activate_scrollbars=True
         )
         self.preview_text.pack(fill="both", expand=True, padx=10, pady=(0, 10))
         self.preview_text.insert("1.0", "HWP 파일을 선택하면 분석 결과가 여기에 표시됩니다.")
@@ -267,30 +323,30 @@ class SermonToPPTApp(ctk.CTk):
         # 분석 버튼
         self.analyze_btn = ctk.CTkButton(
             button_frame,
-            text="분석하기",
+            text="🔍 분석하기",
             width=150,
             height=45,
-            font=("맑은 고딕", 14),
+            font=self._button_font,
             command=self._analyze_file
         )
         self.analyze_btn.pack(side="left", padx=5)
 
-        # PPT 생성 버튼
+        # PPT 생성 버튼 (테마 호환 색상 튜플 사용)
         self.generate_btn = ctk.CTkButton(
             button_frame,
-            text="PPT 생성",
+            text="📊 PPT 생성",
             width=150,
             height=45,
-            font=("맑은 고딕", 14, "bold"),
-            fg_color="#28a745",
-            hover_color="#218838",
+            font=self._button_bold_font,
+            fg_color=("#28a745", "#218838"),  # (light_mode, dark_mode)
+            hover_color=("#218838", "#1e7e34"),
             command=self._generate_ppt
         )
         self.generate_btn.pack(side="left", padx=5)
         self.generate_btn.configure(state="disabled")
 
         # 진행 표시
-        self.progress_bar = ctk.CTkProgressBar(button_frame, width=300)
+        self.progress_bar = ctk.CTkProgressBar(button_frame, width=300, mode="determinate")
         self.progress_bar.pack(side="right", padx=10)
         self.progress_bar.set(0)
 
@@ -299,8 +355,8 @@ class SermonToPPTApp(ctk.CTk):
         self.status_label = ctk.CTkLabel(
             self.main_frame,
             text="준비됨",
-            font=("맑은 고딕", 11),
-            text_color="gray"
+            font=self._small_font,
+            text_color=("gray50", "gray70")  # (light_mode, dark_mode)
         )
         self.status_label.pack(anchor="w", pady=(5, 0))
 
@@ -323,7 +379,7 @@ class SermonToPPTApp(ctk.CTk):
             self.hwp_file_path = file_path
             self.file_path_label.configure(
                 text=os.path.basename(file_path),
-                text_color="white"
+                text_color=("gray14", "gray84")  # (light_mode, dark_mode) - 기본 텍스트 색상
             )
             self._update_status(f"파일 선택됨: {os.path.basename(file_path)}")
             self.generate_btn.configure(state="disabled")
@@ -366,8 +422,9 @@ class SermonToPPTApp(ctk.CTk):
             # 성경 구절 조회
             if self.fetch_bible_var.get() and self.parsed_content.bible_references:
                 self._update_status("성경 구절 조회 중...")
+                bible_service = self._get_bible_service()
                 for ref in self.parsed_content.bible_references:
-                    self.bible_service.get_verse(ref)
+                    bible_service.get_verse(ref)
 
             self._update_progress(0.6)
 
@@ -413,8 +470,9 @@ class SermonToPPTApp(ctk.CTk):
         ))
 
         # 성경 구절 슬라이드
+        bible_service = self._get_bible_service()
         for ref in self.parsed_content.bible_references[:3]:
-            verse = self.bible_service.get_verse(ref)
+            verse = bible_service.get_verse(ref)
             slides.append(SlideContent(
                 slide_type="bible",
                 title="본문 말씀",
