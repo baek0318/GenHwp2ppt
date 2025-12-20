@@ -1,5 +1,5 @@
 """
-Gemini API 연동 모듈
+Gemini API 연동 모듈 (google-genai 기반)
 설교 원고를 분석하고 PPT에 적합한 내용으로 구조화합니다.
 """
 
@@ -33,21 +33,23 @@ class SermonStructure:
 
 
 class GeminiService:
-    """Gemini API 서비스"""
+    """Gemini API 서비스 (google-genai 기반)"""
 
-    def __init__(self, api_key: str):
+    DEFAULT_MODEL = "gemini-2.0-flash"
+
+    def __init__(self, api_key: str, model_name: str = None):
         self.api_key = api_key
-        self.model = None
+        self.model_name = model_name or os.environ.get('GEMINI_MODEL', self.DEFAULT_MODEL)
+        self.client = None
         self._initialize()
 
     def _initialize(self):
-        """Gemini 모델 초기화"""
+        """Gemini 클라이언트 초기화"""
         try:
-            import google.generativeai as genai
-            genai.configure(api_key=self.api_key)
-            self.model = genai.GenerativeModel('gemini-1.5-flash')
+            from google import genai
+            self.client = genai.Client(api_key=self.api_key)
         except ImportError:
-            raise ImportError("google-generativeai 패키지를 설치해주세요: pip install google-generativeai")
+            raise ImportError("google-genai 패키지를 설치해주세요: pip install google-genai")
         except Exception as e:
             raise Exception(f"Gemini API 초기화 실패: {str(e)}")
 
@@ -131,7 +133,10 @@ class GeminiService:
 """
 
         try:
-            response = self.model.generate_content(prompt)
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt
+            )
             result_text = response.text
 
             # JSON 추출
@@ -242,7 +247,10 @@ JSON 배열 형식으로만 응답해주세요:
 ["포인트1", "포인트2", ...]
 """
         try:
-            response = self.model.generate_content(prompt)
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt
+            )
             result = response.text.strip()
 
             # JSON 추출
@@ -269,22 +277,26 @@ JSON 배열 형식으로만 응답해주세요:
 개선된 내용만 출력 (설명 없이):"""
 
         try:
-            response = self.model.generate_content(prompt)
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=prompt
+            )
             return response.text.strip()
         except Exception:
             return content
 
 
-def create_gemini_service(api_key: str) -> GeminiService:
+def create_gemini_service(api_key: str, model_name: str = None) -> GeminiService:
     """Gemini 서비스 생성 헬퍼 함수"""
-    return GeminiService(api_key)
+    return GeminiService(api_key, model_name)
 
 
 if __name__ == "__main__":
     # 테스트
     api_key = os.environ.get('GEMINI_API_KEY', '')
+    model_name = os.environ.get('GEMINI_MODEL', GeminiService.DEFAULT_MODEL)
     if api_key:
         service = GeminiService(api_key)
-        print("Gemini 서비스 초기화 성공")
+        print(f"Gemini 서비스 초기화 성공 (모델: {service.model_name})")
     else:
         print("GEMINI_API_KEY 환경 변수를 설정해주세요")
